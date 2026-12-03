@@ -4,7 +4,7 @@
 
 1. `npm install`
 2. `npm run dev`, then open the page you want from the home page
-
+tes
 ## Pages
 
 - [JalaLaot](pages/jalalaot/) — `src/gAdgvPLEG4dqzEUXTbMWNw.prototype`
