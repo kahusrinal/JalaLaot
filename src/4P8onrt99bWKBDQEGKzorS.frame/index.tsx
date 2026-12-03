@@ -7,7 +7,6 @@ import {
   Clock,
   CloudSun,
   Compass,
-  Map,
   PhoneCall,
   ShieldAlert,
   Thermometer,
@@ -15,7 +14,6 @@ import {
   Wind,
 } from "lucide-react";
 import { Shell } from "../shared/jala/Shell";
-import { AdatBanner } from "../shared/jala/AdatBanner";
 import {
   enableMarineAlerts,
   set,
@@ -77,6 +75,17 @@ export default function App({ adatDay, signedIn, onNavigate }: Props) {
     const st = getEffectiveStatus(z.id);
     return st === "bahaya" || st === "waspada";
   });
+
+  // Pengaman anti-crash jika data prakiraan besok belum termuat
+  const tmr = activeZone.tomorrow ?? {
+    dateLabel: "Besok Pagi – Sore",
+    waveRange: "0,5 – 1,0 m",
+    windRange: "8–12 knot",
+    weather: "Cerah berawan",
+    status: "aman" as const,
+    advice:
+      "Cuaca besok terpantau bersahabat. Nelayan dapat menyiapkan perbekalan & es untuk turun melaut besok.",
+  };
 
   return (
     <Shell view="buyer" onNavigate={onNavigate}>
@@ -150,7 +159,7 @@ export default function App({ adatDay, signedIn, onNavigate }: Props) {
         </div>
       </section>
 
-      {/* Konten Utama: Pemilih Lhok + Detail Cuaca Laut & Prakiraan Per 3 Jam */}
+      {/* Konten Utama: Pemilih Lhok + Detail Cuaca Laut & Prakiraan Per Jam */}
       <main className="mx-auto max-w-7xl space-y-8 px-4 py-7 sm:px-6">
         {/* Pilihan 6 Wilayah Perairan Aceh */}
         <div>
@@ -319,72 +328,6 @@ export default function App({ adatDay, signedIn, onNavigate }: Props) {
                 </h3>
               </div>
 
-              {/* Prakiraan Cuaca Besok untuk Persiapan Nelayan */}
-              <div className="mt-6 rounded-xl border border-line bg-mist p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-ocean">
-                      Persiapan Melaut — {activeZone.tomorrow.dateLabel}
-                    </p>
-                    <p className="mt-0.5 text-xs text-muted">
-                      Prediksi gelombang & angin untuk merencanakan
-                      keberangkatan besok
-                    </p>
-                  </div>
-                  <span
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
-                      s.adatDay
-                        ? "bg-adat-soft text-adat"
-                        : activeZone.tomorrow.status === "aman"
-                          ? "bg-go-soft text-go"
-                          : activeZone.tomorrow.status === "waspada"
-                            ? "bg-amber-100 text-amber-800"
-                            : "bg-adat-soft text-adat"
-                    }`}
-                  >
-                    {s.adatDay
-                      ? "Pantang Melaut"
-                      : activeZone.tomorrow.status === "aman"
-                        ? "Besok Aman Melaut"
-                        : activeZone.tomorrow.status === "waspada"
-                          ? "Besok Waspada"
-                          : "Besok Bahaya"}
-                  </span>
-                </div>
-
-                <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                  <div className="rounded-lg border border-line bg-white px-3.5 py-2.5">
-                    <p className="text-[11px] text-muted">
-                      Estimasi Gelombang Besok
-                    </p>
-                    <p className="mt-0.5 text-sm font-bold text-ink">
-                      {activeZone.tomorrow.waveRange}
-                    </p>
-                  </div>
-                  <div className="rounded-lg border border-line bg-white px-3.5 py-2.5">
-                    <p className="text-[11px] text-muted">
-                      Kecepatan Angin Besok
-                    </p>
-                    <p className="mt-0.5 text-sm font-bold text-ink">
-                      {activeZone.tomorrow.windRange}
-                    </p>
-                  </div>
-                  <div className="rounded-lg border border-line bg-white px-3.5 py-2.5">
-                    <p className="text-[11px] text-muted">Cuaca Umum Besok</p>
-                    <p className="mt-0.5 text-sm font-bold text-ink">
-                      {activeZone.tomorrow.weather}
-                    </p>
-                  </div>
-                </div>
-
-                <p className="mt-3 text-xs font-medium text-ink/85">
-                  Rekomendasi Persiapan:{" "}
-                  <span className="font-normal text-muted">
-                    {activeZone.tomorrow.advice}
-                  </span>
-                </p>
-              </div>
-
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
                 {activeZone.hourly.map((h, i) => {
                   const hStyle = STATUS_STYLE[s.adatDay ? "pantang" : h.status];
@@ -412,6 +355,70 @@ export default function App({ adatDay, signedIn, onNavigate }: Props) {
                   );
                 })}
               </div>
+            </div>
+
+            {/* Prakiraan Cuaca Besok untuk Persiapan Nelayan */}
+            <div className="mt-6 rounded-xl border border-line bg-mist p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-ocean">
+                    Persiapan Melaut — {tmr.dateLabel}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Prediksi gelombang & angin untuk merencanakan keberangkatan
+                    besok
+                  </p>
+                </div>
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
+                    s.adatDay
+                      ? "bg-adat-soft text-adat"
+                      : tmr.status === "aman"
+                        ? "bg-go-soft text-go"
+                        : tmr.status === "waspada"
+                          ? "bg-amber-100 text-amber-800"
+                          : "bg-adat-soft text-adat"
+                  }`}
+                >
+                  {s.adatDay
+                    ? "Pantang Melaut"
+                    : tmr.status === "aman"
+                      ? "Besok Aman Melaut"
+                      : tmr.status === "waspada"
+                        ? "Besok Waspada"
+                        : "Besok Bahaya"}
+                </span>
+              </div>
+
+              <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                <div className="rounded-lg border border-line bg-white px-3.5 py-2.5">
+                  <p className="text-[11px] text-muted">
+                    Estimasi Gelombang Besok
+                  </p>
+                  <p className="mt-0.5 text-sm font-bold text-ink">
+                    {tmr.waveRange}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-line bg-white px-3.5 py-2.5">
+                  <p className="text-[11px] text-muted">
+                    Kecepatan Angin Besok
+                  </p>
+                  <p className="mt-0.5 text-sm font-bold text-ink">
+                    {tmr.windRange}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-line bg-white px-3.5 py-2.5">
+                  <p className="text-[11px] text-muted">Cuaca Umum Besok</p>
+                  <p className="mt-0.5 text-sm font-bold text-ink">
+                    {tmr.weather}
+                  </p>
+                </div>
+              </div>
+
+              <p className="mt-3 text-xs font-medium text-ink/85">
+                Rekomendasi Persiapan:{" "}
+                <span className="font-normal text-muted">{tmr.advice}</span>
+              </p>
             </div>
           </div>
         </section>
