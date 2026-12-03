@@ -44,6 +44,9 @@ export type PlacedSummary = {
 
 export type JalaState = {
   adatDay: boolean;
+  adatNote: string;
+  broadcastMsg: string | null;
+  broadcastAt: string | null;
   selectedZoneId: string;
   alertsEnabled: boolean;
   user: User | null;
@@ -166,6 +169,7 @@ const KEY_SESSION = "jalalaot.sesi";
 const KEY_ACCOUNTS = "jalalaot.akun";
 const KEY_ORDERS = "jalalaot.pesanan";
 const KEY_ALERTS = "jalalaot.alerts";
+const KEY_DISMISSED_BROADCAST = "jalalaot.dismissed_broadcast";
 
 function load<T>(key: string, fallback: T): T {
   try {
@@ -212,6 +216,9 @@ const savedOrders = load<Order[]>(KEY_ORDERS, []);
 
 let state: JalaState = {
   adatDay: false,
+  adatNote: "Hari Pantang Melaut ditetapkan oleh Majelis Panglima Laot Aceh.",
+  broadcastMsg: null,
+  broadcastAt: null,
   selectedZoneId: ZONES[0].id,
   alertsEnabled: load<boolean>(KEY_ALERTS, false),
   user: normalizeUser(load<Partial<User> | null>(KEY_SESSION, null)),
@@ -256,12 +263,10 @@ function getAudioContext(): AudioContext | null {
   return sharedAudioCtx;
 }
 
-/** Sirine maritim lantang (Gain 1.0 maksimal) + getaran panjang ponsel */
 export function playMarineAlarm(urgent = false) {
   try {
     if (typeof window === "undefined") return;
 
-    // Getaran kuat untuk ponsel (Android)
     if (typeof navigator !== "undefined" && "vibrate" in navigator) {
       navigator.vibrate(
         urgent ? [800, 200, 800, 200, 800, 200, 1000] : [400, 150, 400],
@@ -272,7 +277,6 @@ export function playMarineAlarm(urgent = false) {
     if (!ctx) return;
 
     const now = ctx.currentTime;
-    // Pola sirine 2 nada tinggi bergantian agar tembus kebisingan jalan/mesin kapal
     const pattern = urgent
       ? [987.77, 1318.51, 987.77, 1318.51, 987.77, 1318.51, 987.77, 1318.51]
       : [783.99, 1046.5, 1318.51];
@@ -285,7 +289,7 @@ export function playMarineAlarm(urgent = false) {
       const dur = 0.2;
 
       osc.frequency.setValueAtTime(freq, start);
-      gain.gain.setValueAtTime(1.0, start); // Volume penuh 100%
+      gain.gain.setValueAtTime(1.0, start);
       gain.gain.exponentialRampToValueAtTime(0.01, start + dur);
 
       osc.connect(gain);
@@ -298,7 +302,6 @@ export function playMarineAlarm(urgent = false) {
   }
 }
 
-/** Tampilkan notifikasi di Notification Bar HP/Laptop lewat Service Worker */
 async function showSystemBarNotification(title: string, body: string) {
   if (typeof window === "undefined" || !("Notification" in window)) return;
   if (Notification.permission !== "granted") return;
@@ -328,7 +331,6 @@ async function showSystemBarNotification(title: string, body: string) {
   new Notification(title, options);
 }
 
-/** Aktifkan izin notifikasi sistem + buka kunci audio & getar HP */
 export async function enableMarineAlerts(): Promise<boolean> {
   getAudioContext();
   playMarineAlarm(false);
@@ -356,7 +358,7 @@ export async function enableMarineAlerts(): Promise<boolean> {
     (z) => (state.zoneStatus[z.id] ?? z.status) !== "aman",
   );
   const summaryText = state.adatDay
-    ? "PERINGATAN ADAT: Hari ini Hari Pantang Melaut. Seluruh nelayan dilarang turun ke laut."
+    ? `PERINGATAN ADAT: ${state.adatNote}`
     : dangerZones.length > 0
       ? `Waspada cuaca laut di ${dangerZones.map((z) => z.name).join(", ")}. Cek detail gelombang & angin.`
       : "Seluruh zona perairan Aceh saat ini terpantau aman melaut.";
@@ -376,10 +378,11 @@ export async function enableMarineAlerts(): Promise<boolean> {
 }
 
 function triggerPushWarning(title: string, body: string) {
-  if (!state.alertsEnabled) return;
   playMarineAlarm(true);
   toast(`${title}: ${body}`);
-  showSystemBarNotification(title, body);
+  if (state.alertsEnabled) {
+    showSystemBarNotification(title, body);
+  }
 }
 
 function triggerPushInfo(title: string, body: string) {
@@ -389,7 +392,9 @@ function triggerPushInfo(title: string, body: string) {
   showSystemBarNotification(title, body);
 }
 
-/** Sinkronisasi Status Hari Pantang Melaut & Zona Antar Device dari Supabase */
+let lastNotifiedBroadcastAt: string | null = null;
+
+/** Sinkronisasi Status Hari Pantang, Maklumat, Zona & Siaran Darurat Antar Device dari Supabase */
 async function syncAdatSettingsFromSupabase() {
   try {
     const { data } = await supabase
@@ -402,18 +407,43 @@ async function syncAdatSettingsFromSupabase() {
       const wasAdat = state.adatDay;
       const prevZones = { ...state.zoneStatus };
       const nextAdat = !!data.adat_day;
+      const nextNote =
+        data.adat_note ||
+        "Hari Pantang Melaut ditetapkan oleh Majelis Panglima Laot Aceh.";
       const nextZones = (data.zone_status ?? {}) as Record<string, ZoneStatus>;
+
+      const rawBroadcast = data.broadcast_msg as string | null;
+      const rawBroadcastAt = data.broadcast_at as string | null;
+      const dismissedAt = load<string | null>(KEY_DISMISSED_BROADCAST, null);
+
+      const showBroadcast =
+        rawBroadcast && rawBroadcastAt && rawBroadcastAt !== dismissedAt
+          ? rawBroadcast
+          : null;
 
       set((s) => ({
         adatDay: nextAdat,
+        adatNote: nextNote,
+        broadcastMsg: showBroadcast,
+        broadcastAt: showBroadcast ? rawBroadcastAt : null,
         zoneStatus: { ...s.zoneStatus, ...nextZones },
       }));
 
+      // Jika ada siaran darurat baru dari Admin, bunyikan alarm & notifikasi di semua HP!
+      if (
+        showBroadcast &&
+        rawBroadcastAt &&
+        lastNotifiedBroadcastAt !== rawBroadcastAt
+      ) {
+        const isFirstLoad = lastNotifiedBroadcastAt === null;
+        lastNotifiedBroadcastAt = rawBroadcastAt;
+        if (!isFirstLoad) {
+          triggerPushWarning("Siaran Darurat Panglima Laot", showBroadcast);
+        }
+      }
+
       if (!wasAdat && nextAdat) {
-        triggerPushWarning(
-          "Hukom Adat Laot — Hari Pantang Melaut",
-          "Panglima Laot menetapkan larangan melaut hari ini. Harap seluruh kapal merapat.",
-        );
+        triggerPushWarning("Hukom Adat Laot — Hari Pantang Melaut", nextNote);
       } else if (wasAdat && !nextAdat) {
         triggerPushInfo(
           "Laut Dibuka Kembali",
@@ -444,6 +474,13 @@ async function syncAdatSettingsFromSupabase() {
   } catch {
     /* abaikan jika offline */
   }
+}
+
+export function dismissBroadcast() {
+  if (state.broadcastAt) {
+    save(KEY_DISMISSED_BROADCAST, state.broadcastAt);
+  }
+  set({ broadcastMsg: null });
 }
 
 async function syncMarketplaceFromSupabase() {
@@ -502,24 +539,20 @@ async function syncMarketplaceFromSupabase() {
 }
 
 if (typeof window !== "undefined") {
-  // Daftarkan Service Worker agar siap menerima notifikasi bar HP
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   }
 
-  // Buka kunci AudioContext pada sentuhan pertama user di layar HP/Laptop
   const unlockAudio = () => {
     getAudioContext();
     window.removeEventListener("pointerdown", unlockAudio);
   };
   window.addEventListener("pointerdown", unlockAudio, { once: true });
 
-  // 1. Tarik ketetapan Admin dari Supabase dulu, lalu gabungkan dengan satelit Open-Meteo
   Promise.all([syncAdatSettingsFromSupabase(), syncLiveMarineWeather()]).then(
     ([, liveStatuses]) => {
       if (Object.keys(liveStatuses).length > 0) {
         set((s) => ({
-          // Status yang ditetapkan Admin di Supabase tetap menang di atas data satelit
           zoneStatus: { ...liveStatuses, ...s.zoneStatus },
         }));
       }
@@ -539,10 +572,9 @@ if (typeof window !== "undefined") {
 
   syncMarketplaceFromSupabase();
 
-  // Polling sinkronisasi status Hari Pantang & Zona setiap 15 detik antar device
-  setInterval(syncAdatSettingsFromSupabase, 15000);
+  // Polling sinkronisasi status Hari Pantang, Maklumat, Zona & Siaran Darurat setiap 10 detik
+  setInterval(syncAdatSettingsFromSupabase, 10000);
 
-  // Auto-Logout demi keamanan akun jika tidak ada aktivitas selama 10 menit
   let idleTimer: ReturnType<typeof setTimeout>;
   const resetIdleTimer = () => {
     clearTimeout(idleTimer);
@@ -619,6 +651,109 @@ export function toast(msg: string) {
   toastTimer = setTimeout(() => set({ toast: null }), 8000);
 }
 
+/** Verifikasi PIN Pribadi Admin dari Supabase */
+export async function verifyAdminPin(
+  email: string | undefined,
+  inputPin: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const cleanPin = inputPin.trim();
+  if (!cleanPin) return { ok: false, error: "Masukkan PIN Otoritas Anda." };
+
+  const cleanEmail = email?.trim().toLowerCase();
+  if (cleanEmail) {
+    try {
+      const { data } = await supabase
+        .from("jalalaot_users")
+        .select("admin_pin")
+        .eq("email", cleanEmail)
+        .maybeSingle();
+
+      if (data?.admin_pin) {
+        if (data.admin_pin === cleanPin) return { ok: true };
+        return {
+          ok: false,
+          error: "PIN Otoritas pribadi Anda salah. Periksa kembali.",
+        };
+      }
+    } catch {
+      /* fallback ke PIN default jika offline */
+    }
+  }
+
+  if (cleanPin === "1144") return { ok: true };
+  return { ok: false, error: "PIN Otoritas salah." };
+}
+
+/** Ganti PIN Pribadi Admin ke Supabase */
+export async function updateMyAdminPin(
+  newPin: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const u = state.user;
+  if (!u)
+    return { ok: false, error: "Silakan login sebagai Admin terlebih dahulu." };
+
+  const cleanPin = newPin.trim();
+  if (!/^\d{4,6}$/.test(cleanPin)) {
+    return { ok: false, error: "PIN harus berupa 4 sampai 6 digit angka." };
+  }
+
+  try {
+    const { error } = await supabase
+      .from("jalalaot_users")
+      .update({ admin_pin: cleanPin })
+      .eq("email", u.email.trim().toLowerCase());
+
+    if (error) return { ok: false, error: error.message };
+    toast("PIN Otoritas pribadi Anda berhasil diperbarui!");
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || "Gagal menyimpan PIN baru." };
+  }
+}
+
+/** Simpan Maklumat Adat ke Supabase agar langsung tampil di layar seluruh nelayan */
+export async function saveAdatMaklumat(note: string) {
+  const clean = note.trim();
+  if (!clean) return;
+  set({ adatNote: clean });
+  try {
+    await supabase.from("jalalaot_settings").upsert({
+      id: "global",
+      adat_day: state.adatDay,
+      zone_status: state.zoneStatus,
+      adat_note: clean,
+      updated_at: new Date().toISOString(),
+    });
+    toast(`Maklumat Hukom Adat Laot tersimpan: "${clean}"`);
+  } catch {
+    toast("Gagal menyimpan maklumat ke server.");
+  }
+}
+
+/** Kirim Siaran Darurat ke Supabase agar muncul & bunyi sirine di semua HP nelayan */
+export async function sendEmergencyBroadcast(message: string) {
+  const clean = message.trim();
+  if (!clean) return;
+  const nowIso = new Date().toISOString();
+  lastNotifiedBroadcastAt = nowIso;
+  set({ broadcastMsg: clean, broadcastAt: nowIso });
+
+  try {
+    await supabase.from("jalalaot_settings").upsert({
+      id: "global",
+      adat_day: state.adatDay,
+      zone_status: state.zoneStatus,
+      adat_note: state.adatNote,
+      broadcast_msg: clean,
+      broadcast_at: nowIso,
+      updated_at: nowIso,
+    });
+    triggerPushWarning("Siaran Darurat Panglima Laot", clean);
+  } catch {
+    toast("Gagal mengirim siaran darurat ke server.");
+  }
+}
+
 /** Simpan perubahan Hari Pantang Melaut ke Supabase agar langsung berubah di HP seluruh nelayan */
 export async function setAdatDay(on: boolean) {
   set((s) => ({
@@ -627,10 +762,7 @@ export async function setAdatDay(on: boolean) {
   }));
 
   if (on) {
-    triggerPushWarning(
-      "Hari Pantang Melaut Ditetapkan",
-      "Seluruh zona perairan Aceh ditutup berdasarkan Hukom Adat Laot.",
-    );
+    triggerPushWarning("Hari Pantang Melaut Ditetapkan", state.adatNote);
   } else {
     triggerPushInfo(
       "Laut Dibuka Kembali",
@@ -642,6 +774,7 @@ export async function setAdatDay(on: boolean) {
     await supabase.from("jalalaot_settings").upsert({
       id: "global",
       adat_day: on,
+      adat_note: state.adatNote,
       zone_status: state.zoneStatus,
       updated_at: new Date().toISOString(),
     });
@@ -679,6 +812,7 @@ export async function setZoneStatus(id: string, status: ZoneStatus) {
     await supabase.from("jalalaot_settings").upsert({
       id: "global",
       adat_day: state.adatDay,
+      adat_note: state.adatNote,
       zone_status: nextZones,
       updated_at: new Date().toISOString(),
     });

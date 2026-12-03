@@ -4,6 +4,7 @@ import {
   Anchor,
   ArrowLeft,
   CheckCircle2,
+  KeyRound,
   Lock,
   Radio,
   ShieldAlert,
@@ -11,11 +12,15 @@ import {
 } from "lucide-react";
 import { Shell } from "../shared/jala/Shell";
 import {
+  saveAdatMaklumat,
+  sendEmergencyBroadcast,
   setAdatDay,
   setZoneStatus as updateZoneStatus,
   toast,
+  updateMyAdminPin,
   useControls,
   useJala,
+  verifyAdminPin,
 } from "../shared/jala/store";
 import type { View } from "../shared/jala/store";
 import { ZONES, ZONE_STATUS_LABEL } from "../shared/jala/aceh";
@@ -27,8 +32,6 @@ type Props = {
   onNavigate?: (view: View) => void;
 };
 
-const ADMIN_PIN = "1144";
-
 export default function PanelAdminAdat({
   adatDay,
   signedIn,
@@ -39,20 +42,44 @@ export default function PanelAdminAdat({
 
   const [unlocked, setUnlocked] = useState(false);
   const [pin, setPin] = useState("");
+  const [pinLoading, setPinLoading] = useState(false);
   const [pinError, setPinError] = useState("");
+
+  const [newPin, setNewPin] = useState("");
+  const [savingPin, setSavingPin] = useState(false);
+
   const [adatNote, setAdatNote] = useState(
     "Hari Pantang Melaut ditetapkan oleh Majelis Panglima Laot Aceh.",
   );
   const [broadcastText, setBroadcastText] = useState("");
 
-  const verifyPin = (e: React.FormEvent) => {
+  const verifyPin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (pin.trim() === ADMIN_PIN) {
-      setUnlocked(true);
-      setPinError("");
-      toast("Akses Otoritas Panglima Laot Aceh aktif.");
-    } else {
-      setPinError("PIN Otoritas salah. Gunakan PIN demo: 1144");
+    setPinLoading(true);
+    setPinError("");
+    try {
+      const res = await verifyAdminPin(s.user?.email, pin);
+      if (res.ok) {
+        setUnlocked(true);
+        setPin("");
+        toast("Akses Otoritas Panglima Laot Aceh aktif.");
+      } else {
+        setPinError(res.error ?? "PIN Otoritas salah.");
+      }
+    } finally {
+      setPinLoading(false);
+    }
+  };
+
+  const handleChangePin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingPin(true);
+    try {
+      const res = await updateMyAdminPin(newPin);
+      if (res.ok) setNewPin("");
+      else if (res.error) toast(res.error);
+    } finally {
+      setSavingPin(false);
     }
   };
 
@@ -62,15 +89,16 @@ export default function PanelAdminAdat({
     toast(`Status ${zName} diperbarui menjadi ${ZONE_STATUS_LABEL[status]}.`);
   };
 
-  const handleSaveAdat = (e: React.FormEvent) => {
+  const handleSaveAdat = async (e: React.FormEvent) => {
     e.preventDefault();
-    toast(`Maklumat Hukom Adat Laot diperbarui: "${adatNote.trim()}"`);
+    if (!adatNote.trim()) return;
+    await saveAdatMaklumat(adatNote);
   };
 
-  const sendBroadcast = (e: React.FormEvent) => {
+  const sendBroadcast = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!broadcastText.trim()) return;
-    toast(`Siaran Darurat Lhok Terkirim: "${broadcastText.trim()}"`);
+    await sendEmergencyBroadcast(broadcastText);
     setBroadcastText("");
   };
 
@@ -93,21 +121,24 @@ export default function PanelAdminAdat({
               Otoritas Panglima Laot Aceh
             </h1>
             <p className="mt-1.5 text-sm text-muted">
-              Masukkan PIN otoritas Lhok untuk menetapkan Hari Pantang Melaut,
-              mengubah status peringatan dini zona laut, atau mengirim siaran
+              Masukkan PIN otoritas pribadi Anda
+              {s.user?.name ? ` (${s.user.name})` : ""} untuk menetapkan Hari
+              Pantang Melaut, mengubah status zona laut, atau mengirim siaran
               darurat.
             </p>
 
             <form onSubmit={verifyPin} className="mt-5 space-y-4">
               <div>
                 <label className="mb-1.5 block text-xs font-bold text-ink">
-                  PIN Otoritas Panglima Laot
+                  PIN Otoritas Pribadi
                 </label>
                 <input
                   type="password"
+                  inputMode="numeric"
+                  maxLength={6}
                   value={pin}
                   onChange={(e) => setPin(e.target.value)}
-                  placeholder="Masukkan 4 digit PIN (1144)"
+                  placeholder="Masukkan 4–6 digit PIN Anda"
                   className="w-full rounded-xl border border-line px-4 py-3 text-sm font-bold tracking-widest focus:border-ocean focus:outline-none"
                 />
               </div>
@@ -120,9 +151,12 @@ export default function PanelAdminAdat({
 
               <button
                 type="submit"
-                className="w-full rounded-xl bg-ocean-deep py-3 text-sm font-bold text-white transition-colors hover:bg-ocean"
+                disabled={pinLoading}
+                className="w-full rounded-xl bg-ocean-deep py-3 text-sm font-bold text-white transition-colors hover:bg-ocean disabled:opacity-60"
               >
-                Masuk ke Panel Otoritas
+                {pinLoading
+                  ? "Memverifikasi PIN..."
+                  : "Masuk ke Panel Otoritas"}
               </button>
             </form>
           </div>
@@ -132,8 +166,8 @@ export default function PanelAdminAdat({
             <div className="flex flex-col justify-between gap-4 rounded-2xl bg-ocean-deep p-6 text-white sm:flex-row sm:items-center">
               <div>
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-teal-soft">
-                  <ShieldCheck className="h-3.5 w-3.5" /> Terverifikasi —
-                  Majelis Panglima Laot Aceh
+                  <ShieldCheck className="h-3.5 w-3.5" /> Terverifikasi —{" "}
+                  {s.user?.name ?? "Majelis Panglima Laot Aceh"}
                 </span>
                 <h1 className="mt-2 text-2xl font-extrabold">
                   Panel Kendali Keselamatan & Hukom Adat Laot
@@ -292,6 +326,41 @@ export default function PanelAdminAdat({
                   className="rounded-xl bg-coral px-5 py-2.5 text-xs font-bold text-white hover:bg-coral-dark"
                 >
                   Kirim Siaran Darurat
+                </button>
+              </form>
+            </div>
+
+            {/* 4. Pengaturan PIN Pribadi Admin */}
+            <div className="rounded-2xl border border-line bg-white p-6">
+              <div className="flex items-center gap-2">
+                <KeyRound className="h-4 w-4 text-ocean" />
+                <h2 className="text-base font-extrabold text-ink">
+                  4. Ganti PIN Otoritas Pribadi ({s.user?.email ?? "Admin"})
+                </h2>
+              </div>
+              <p className="mt-0.5 text-xs text-muted">
+                Setiap admin memiliki PIN sendiri yang tersimpan di akun
+                masing-masing.
+              </p>
+              <form
+                onSubmit={handleChangePin}
+                className="mt-3 flex flex-col gap-3 sm:flex-row"
+              >
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={newPin}
+                  onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ""))}
+                  placeholder="Masukkan PIN baru (4–6 digit angka)"
+                  className="flex-1 rounded-xl border border-line px-4 py-2.5 text-sm font-bold tracking-widest focus:border-ocean focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={savingPin || newPin.length < 4}
+                  className="rounded-xl bg-ocean-deep px-5 py-2.5 text-xs font-bold text-white hover:bg-ocean disabled:opacity-50"
+                >
+                  {savingPin ? "Menyimpan..." : "Simpan PIN Baru"}
                 </button>
               </form>
             </div>
