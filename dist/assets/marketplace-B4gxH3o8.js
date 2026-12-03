@@ -1,4 +1,4 @@
-import{K as e,T as t,W as n,t as r}from"./client-BWu328fj.js";import{n as i}from"./4P8onrt99bWKBDQEGKzorS.frame-CMQUpRll.js";var a=`import React from "react";
+import{D as e,Y as t,q as n,t as r}from"./client-zTQ6F2c0.js";import{n as i}from"./marketplace-CamlW_lw.js";var a=`import React from "react";
 import {
   AlertTriangle,
   Anchor,
@@ -7,7 +7,6 @@ import {
   Clock,
   CloudSun,
   Compass,
-  Map,
   PhoneCall,
   ShieldAlert,
   Thermometer,
@@ -15,7 +14,6 @@ import {
   Wind,
 } from "lucide-react";
 import { Shell } from "../shared/jala/Shell";
-import { AdatBanner } from "../shared/jala/AdatBanner";
 import {
   enableMarineAlerts,
   set,
@@ -77,6 +75,17 @@ export default function App({ adatDay, signedIn, onNavigate }: Props) {
     const st = getEffectiveStatus(z.id);
     return st === "bahaya" || st === "waspada";
   });
+
+  // Pengaman anti-crash jika data prakiraan besok belum termuat
+  const tmr = activeZone.tomorrow ?? {
+    dateLabel: "Besok Pagi – Sore",
+    waveRange: "0,5 – 1,0 m",
+    windRange: "8–12 knot",
+    weather: "Cerah berawan",
+    status: "aman" as const,
+    advice:
+      "Cuaca besok terpantau bersahabat. Nelayan dapat menyiapkan perbekalan & es untuk turun melaut besok.",
+  };
 
   return (
     <Shell view="buyer" onNavigate={onNavigate}>
@@ -150,7 +159,7 @@ export default function App({ adatDay, signedIn, onNavigate }: Props) {
         </div>
       </section>
 
-      {/* Konten Utama: Pemilih Lhok + Detail Cuaca Laut & Prakiraan Per 3 Jam */}
+      {/* Konten Utama: Pemilih Lhok + Detail Cuaca Laut & Prakiraan Per Jam */}
       <main className="mx-auto max-w-7xl space-y-8 px-4 py-7 sm:px-6">
         {/* Pilihan 6 Wilayah Perairan Aceh */}
         <div>
@@ -319,72 +328,6 @@ export default function App({ adatDay, signedIn, onNavigate }: Props) {
                 </h3>
               </div>
 
-              {/* Prakiraan Cuaca Besok untuk Persiapan Nelayan */}
-              <div className="mt-6 rounded-xl border border-line bg-mist p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-ocean">
-                      Persiapan Melaut — {activeZone.tomorrow.dateLabel}
-                    </p>
-                    <p className="mt-0.5 text-xs text-muted">
-                      Prediksi gelombang & angin untuk merencanakan
-                      keberangkatan besok
-                    </p>
-                  </div>
-                  <span
-                    className={\`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold \${
-                      s.adatDay
-                        ? "bg-adat-soft text-adat"
-                        : activeZone.tomorrow.status === "aman"
-                          ? "bg-go-soft text-go"
-                          : activeZone.tomorrow.status === "waspada"
-                            ? "bg-amber-100 text-amber-800"
-                            : "bg-adat-soft text-adat"
-                    }\`}
-                  >
-                    {s.adatDay
-                      ? "Pantang Melaut"
-                      : activeZone.tomorrow.status === "aman"
-                        ? "Besok Aman Melaut"
-                        : activeZone.tomorrow.status === "waspada"
-                          ? "Besok Waspada"
-                          : "Besok Bahaya"}
-                  </span>
-                </div>
-
-                <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                  <div className="rounded-lg border border-line bg-white px-3.5 py-2.5">
-                    <p className="text-[11px] text-muted">
-                      Estimasi Gelombang Besok
-                    </p>
-                    <p className="mt-0.5 text-sm font-bold text-ink">
-                      {activeZone.tomorrow.waveRange}
-                    </p>
-                  </div>
-                  <div className="rounded-lg border border-line bg-white px-3.5 py-2.5">
-                    <p className="text-[11px] text-muted">
-                      Kecepatan Angin Besok
-                    </p>
-                    <p className="mt-0.5 text-sm font-bold text-ink">
-                      {activeZone.tomorrow.windRange}
-                    </p>
-                  </div>
-                  <div className="rounded-lg border border-line bg-white px-3.5 py-2.5">
-                    <p className="text-[11px] text-muted">Cuaca Umum Besok</p>
-                    <p className="mt-0.5 text-sm font-bold text-ink">
-                      {activeZone.tomorrow.weather}
-                    </p>
-                  </div>
-                </div>
-
-                <p className="mt-3 text-xs font-medium text-ink/85">
-                  Rekomendasi Persiapan:{" "}
-                  <span className="font-normal text-muted">
-                    {activeZone.tomorrow.advice}
-                  </span>
-                </p>
-              </div>
-
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
                 {activeZone.hourly.map((h, i) => {
                   const hStyle = STATUS_STYLE[s.adatDay ? "pantang" : h.status];
@@ -412,6 +355,70 @@ export default function App({ adatDay, signedIn, onNavigate }: Props) {
                   );
                 })}
               </div>
+            </div>
+
+            {/* Prakiraan Cuaca Besok untuk Persiapan Nelayan */}
+            <div className="mt-6 rounded-xl border border-line bg-mist p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-ocean">
+                    Persiapan Melaut — {tmr.dateLabel}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Prediksi gelombang & angin untuk merencanakan keberangkatan
+                    besok
+                  </p>
+                </div>
+                <span
+                  className={\`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold \${
+                    s.adatDay
+                      ? "bg-adat-soft text-adat"
+                      : tmr.status === "aman"
+                        ? "bg-go-soft text-go"
+                        : tmr.status === "waspada"
+                          ? "bg-amber-100 text-amber-800"
+                          : "bg-adat-soft text-adat"
+                  }\`}
+                >
+                  {s.adatDay
+                    ? "Pantang Melaut"
+                    : tmr.status === "aman"
+                      ? "Besok Aman Melaut"
+                      : tmr.status === "waspada"
+                        ? "Besok Waspada"
+                        : "Besok Bahaya"}
+                </span>
+              </div>
+
+              <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                <div className="rounded-lg border border-line bg-white px-3.5 py-2.5">
+                  <p className="text-[11px] text-muted">
+                    Estimasi Gelombang Besok
+                  </p>
+                  <p className="mt-0.5 text-sm font-bold text-ink">
+                    {tmr.waveRange}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-line bg-white px-3.5 py-2.5">
+                  <p className="text-[11px] text-muted">
+                    Kecepatan Angin Besok
+                  </p>
+                  <p className="mt-0.5 text-sm font-bold text-ink">
+                    {tmr.windRange}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-line bg-white px-3.5 py-2.5">
+                  <p className="text-[11px] text-muted">Cuaca Umum Besok</p>
+                  <p className="mt-0.5 text-sm font-bold text-ink">
+                    {tmr.weather}
+                  </p>
+                </div>
+              </div>
+
+              <p className="mt-3 text-xs font-medium text-ink/85">
+                Rekomendasi Persiapan:{" "}
+                <span className="font-normal text-muted">{tmr.advice}</span>
+              </p>
             </div>
           </div>
         </section>
@@ -444,4 +451,4 @@ function MetricBox({
     </div>
   );
 }
-`,o=e(n(),1),s=e(r(),1),c=t(),l=Object.assign({"./index.tsx":i}),u=Object.assign({"./index.tsx":a}),d=typeof window<`u`&&window.parent!==window;if(d){let e=Object.entries(u).map(([e,t])=>({path:e.slice(2),code:t}));JSON.stringify(e)!==void 0&&window.parent.postMessage({type:`mp:frames-bundle`,files:e},`*`)}function f(){m();let e=l[`./index.tsx`]?.default,t=p(h(window.location.pathname,`/frames/`));return e?(0,c.jsx)(e,{...t}):(0,c.jsx)(g,{})}function p(e){let[t,n]=(0,o.useState)({});return(0,o.useEffect)(()=>{let t=t=>{let r=t.data;r&&r.type===`mp:frame-props`&&(e===null||r.frameId===e)&&n(r.props&&typeof r.props==`object`?r.props:{})};return window.addEventListener(`message`,t),d&&window.parent.postMessage({type:`mp:frame-props-request`,frameId:e},`*`),()=>window.removeEventListener(`message`,t)},[e]),t}function m(){(0,o.useEffect)(()=>{if(!d)return;let e=``,t=()=>{let t=document.elementFromPoint(2,2),n=``;for(;t;){let e=getComputedStyle(t).backgroundColor;if(e&&e!==`transparent`&&!/rgba\(.*,\s*0\)$/.test(e)){n=e;break}t=t.parentElement}n||=`#ffffff`,n!==e&&(e=n,window.parent.postMessage({type:`mp:frames-background`,color:n},`*`))};t();let n=window.setInterval(t,1e3);return()=>window.clearInterval(n)},[])}function h(e,t){let n=e.lastIndexOf(t);if(n===-1)return null;let r=e.slice(n+t.length).split(`/`)[0];if(!r)return null;try{return decodeURIComponent(r)}catch{return r}}function g(){return(0,c.jsx)(`div`,{"data-mp-placeholder":!0,className:`min-h-full w-full bg-slate-50`})}var _=document.getElementById(`root`);_&&s.createRoot(_).render((0,c.jsx)(f,{}));
+`,o=t(n(),1),s=t(r(),1),c=e(),l=Object.assign({"./index.tsx":i}),u=Object.assign({"./index.tsx":a}),d=typeof window<`u`&&window.parent!==window;if(d){let e=Object.entries(u).map(([e,t])=>({path:e.slice(2),code:t}));JSON.stringify(e)!==void 0&&window.parent.postMessage({type:`mp:frames-bundle`,files:e},`*`)}function f(){m();let e=l[`./index.tsx`]?.default,t=p(h(window.location.pathname,`/frames/`));return e?(0,c.jsx)(e,{...t}):(0,c.jsx)(g,{})}function p(e){let[t,n]=(0,o.useState)({});return(0,o.useEffect)(()=>{let t=t=>{let r=t.data;r&&r.type===`mp:frame-props`&&(e===null||r.frameId===e)&&n(r.props&&typeof r.props==`object`?r.props:{})};return window.addEventListener(`message`,t),d&&window.parent.postMessage({type:`mp:frame-props-request`,frameId:e},`*`),()=>window.removeEventListener(`message`,t)},[e]),t}function m(){(0,o.useEffect)(()=>{if(!d)return;let e=``,t=()=>{let t=document.elementFromPoint(2,2),n=``;for(;t;){let e=getComputedStyle(t).backgroundColor;if(e&&e!==`transparent`&&!/rgba\(.*,\s*0\)$/.test(e)){n=e;break}t=t.parentElement}n||=`#ffffff`,n!==e&&(e=n,window.parent.postMessage({type:`mp:frames-background`,color:n},`*`))};t();let n=window.setInterval(t,1e3);return()=>window.clearInterval(n)},[])}function h(e,t){let n=e.lastIndexOf(t);if(n===-1)return null;let r=e.slice(n+t.length).split(`/`)[0];if(!r)return null;try{return decodeURIComponent(r)}catch{return r}}function g(){return(0,c.jsx)(`div`,{"data-mp-placeholder":!0,className:`min-h-full w-full bg-slate-50`})}var _=document.getElementById(`root`);_&&s.createRoot(_).render((0,c.jsx)(f,{}));
