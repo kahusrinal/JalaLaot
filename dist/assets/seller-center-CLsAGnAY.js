@@ -1,4 +1,4 @@
-import{K as e,T as t,W as n,t as r}from"./client-CtujnFDS.js";import{n as i}from"./7L483XaUtZDwQV2Rs6Ct2y.frame-CpXQHhjW.js";var a=`import React, { useState } from "react";
+import{K as e,T as t,W as n,t as r}from"./client-BWu328fj.js";import{n as i}from"./7L483XaUtZDwQV2Rs6Ct2y.frame-AZDtosNT.js";var a=`import React, { useState } from "react";
 import { Store } from "lucide-react";
 
 import { Shell } from "../shared/jala/Shell";

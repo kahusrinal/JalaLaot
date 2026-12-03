@@ -1,4 +1,4 @@
-import{K as e,T as t,W as n,t as r}from"./client-CtujnFDS.js";import{n as i}from"./ecMrc2FGCZdxhpoGnHLyam.frame-826O3__d.js";var a=`import React, { useEffect, useState } from "react";
+import{K as e,T as t,W as n,t as r}from"./client-BWu328fj.js";import{n as i}from"./ecMrc2FGCZdxhpoGnHLyam.frame-DjLwhV-X.js";var a=`import React, { useEffect, useState } from "react";
 import { ArrowLeft, Check, MapPin, ShieldCheck, Snowflake } from "lucide-react";
 import { Shell } from "../shared/jala/Shell";
 import { initials } from "../shared/jala/Navbar";

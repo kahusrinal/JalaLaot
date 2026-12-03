@@ -1,4 +1,4 @@
-import{K as e,T as t,W as n,t as r}from"./client-CtujnFDS.js";import{n as i}from"./iMyZEjZT9eNFcbNu3JfEFw.frame-CS9X9WzS.js";var a=`import React, { useEffect, useState } from 'react'
+import{K as e,T as t,W as n,t as r}from"./client-BWu328fj.js";import{n as i}from"./iMyZEjZT9eNFcbNu3JfEFw.frame-CGdVkrp7.js";var a=`import React, { useEffect, useState } from 'react'
 import { MapPin, Snowflake, UserRound } from 'lucide-react'
 
 import { Shell, SignInPrompt } from '../shared/jala/Shell'
