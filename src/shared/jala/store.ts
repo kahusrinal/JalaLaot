@@ -14,7 +14,23 @@ import { supabase } from "../../supabaseClient";
 /** Sakelar Fitur: false = Fokus penuh Cuaca & Keselamatan Nelayan; true = Aktifkan kembali E-Commerce */
 export const ENABLE_MARKETPLACE = false;
 
-export const ADMIN_EMAILS = ["admin@jalalaot.id", "fadluramadhanu@gmail.com"];
+// Tambahkan email pribadi CEO di sini kapan saja (cukup 1 email juga aman)
+export const CEO_EMAILS = ["fadluramadhanu@gmail.com"];
+
+export const ADMIN_EMAILS = ["admin@jalalaot.id", ...CEO_EMAILS];
+
+export function isCeo(u: User | null) {
+  return !!u && CEO_EMAILS.includes(u.email.trim().toLowerCase());
+}
+
+export function getUserRoleBadge(u: User | null): {
+  label: string;
+  kind: "ceo" | "admin" | "member";
+} {
+  if (isCeo(u)) return { label: "CEO / Founder", kind: "ceo" };
+  if (isAdmin(u)) return { label: "Admin Panglima Laot", kind: "admin" };
+  return { label: "Nelayan / Pengguna", kind: "member" };
+}
 
 export type View = "buyer" | "seller" | "orders" | "profile" | "admin";
 
@@ -651,7 +667,9 @@ export function toast(msg: string) {
   toastTimer = setTimeout(() => set({ toast: null }), 8000);
 }
 
-/** Verifikasi PIN Pribadi Admin dari Supabase */
+const CEO_EMAIL = "fadluramadhanu@gmail.com";
+
+/** Verifikasi PIN Pribadi Admin dari Supabase (Khusus CEO terenkripsi hash) */
 export async function verifyAdminPin(
   email: string | undefined,
   inputPin: string,
@@ -669,7 +687,13 @@ export async function verifyAdminPin(
         .maybeSingle();
 
       if (data?.admin_pin) {
-        if (data.admin_pin === cleanPin) return { ok: true };
+        const stored: string = data.admin_pin;
+        // Jika tersimpan sebagai hash (khusus CEO), cocokkan hasil hash-nya
+        const isMatch = stored.startsWith("hash:")
+          ? stored === `hash:${hash(cleanPin)}`
+          : stored === cleanPin;
+
+        if (isMatch) return { ok: true };
         return {
           ok: false,
           error: "PIN Otoritas pribadi Anda salah. Periksa kembali.",
@@ -684,7 +708,7 @@ export async function verifyAdminPin(
   return { ok: false, error: "PIN Otoritas salah." };
 }
 
-/** Ganti PIN Pribadi Admin ke Supabase */
+/** Ganti PIN Pribadi Admin ke Supabase (Khusus CEO otomatis di-hash, tidak plain) */
 export async function updateMyAdminPin(
   newPin: string,
 ): Promise<{ ok: boolean; error?: string }> {
@@ -697,14 +721,22 @@ export async function updateMyAdminPin(
     return { ok: false, error: "PIN harus berupa 4 sampai 6 digit angka." };
   }
 
+  const cleanEmail = u.email.trim().toLowerCase();
+  const isCeoUser = CEO_EMAILS.includes(cleanEmail);
+  const valueToSave = isCeoUser ? `hash:${hash(cleanPin)}` : cleanPin;
+
   try {
     const { error } = await supabase
       .from("jalalaot_users")
-      .update({ admin_pin: cleanPin })
-      .eq("email", u.email.trim().toLowerCase());
+      .update({ admin_pin: valueToSave })
+      .eq("email", cleanEmail);
 
     if (error) return { ok: false, error: error.message };
-    toast("PIN Otoritas pribadi Anda berhasil diperbarui!");
+    toast(
+      isCeoUser
+        ? "PIN Otoritas CEO berhasil diperbarui & terenkripsi!"
+        : "PIN Otoritas pribadi Anda berhasil diperbarui!",
+    );
     return { ok: true };
   } catch (err: any) {
     return { ok: false, error: err?.message || "Gagal menyimpan PIN baru." };

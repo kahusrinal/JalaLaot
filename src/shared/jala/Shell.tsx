@@ -77,10 +77,10 @@ export function Shell({
           <p className="text-xs text-white/70 sm:text-sm">
             © 2026{" "}
             <strong className="font-bold text-white">JalaLaot Aceh</strong>.
-            Merawat Hasil Laut &amp; Hukom Adat Panglima Laot.
+            Sistem Peringatan Dini Cuaca Maritim &amp; Hukom Adat Panglima Laot.
           </p>
           <p className="text-xs text-white/50">
-            Rantai Dingin TPI · Banda Aceh &amp; 23 Kabupaten/Kota
+            Pantauan Gelombang Real-Time · Banda Aceh &amp; 23 Kabupaten/Kota
           </p>
         </div>
       </footer>

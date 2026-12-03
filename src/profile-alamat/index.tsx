@@ -1,75 +1,209 @@
-import React, { useEffect, useState } from 'react'
-import { MapPin, Snowflake, UserRound } from 'lucide-react'
+import React, { useEffect, useState } from "react";
+import {
+  Anchor,
+  Compass,
+  Crown,
+  MapPin,
+  ShieldCheck,
+  UserRound,
+} from "lucide-react";
 
-import { Shell, SignInPrompt } from '../shared/jala/Shell'
-import { AddressFields, TextField } from '../shared/jala/AddressFields'
-import { initials } from '../shared/jala/Navbar'
-import { updateProfile, useControls, useJala } from '../shared/jala/store'
-import type { View } from '../shared/jala/store'
-import { coldChainFor } from '../shared/jala/aceh'
-import { rupiah } from '../shared/jala/format'
+import { Shell, SignInPrompt } from "../shared/jala/Shell";
+import { TextField } from "../shared/jala/AddressFields";
+import { initials } from "../shared/jala/Navbar";
+import { REGENCIES } from "../shared/jala/aceh";
+import {
+  getUserRoleBadge,
+  updateProfile,
+  useControls,
+  useJala,
+} from "../shared/jala/store";
+import type { View } from "../shared/jala/store";
 
 export const args = {
   adatDay: false,
   signedIn: true,
-}
+};
 
 export const argTypes = {
-  adatDay: { control: 'boolean' },
-  signedIn: { control: 'boolean' },
-}
+  adatDay: { control: "boolean" },
+  signedIn: { control: "boolean" },
+};
 
-type Props = Partial<typeof args> & { onNavigate?: (view: View) => void }
+type Props = Partial<typeof args> & { onNavigate?: (view: View) => void };
 
 export default function ProfilAlamat(props: Props) {
-  const { adatDay, signedIn, onNavigate } = { ...args, ...props }
-  useControls({ adatDay, signedIn })
-  const s = useJala()
-  const u = s.user
-  const [form, setForm] = useState({ name: '', phone: '', regency: 'Banda Aceh', district: '', detail: '' })
-  const [error, setError] = useState<string | null>(null)
+  const { adatDay, signedIn, onNavigate } = { ...args, ...props };
+  useControls({ adatDay, signedIn });
+  const s = useJala();
+  const u = s.user;
+
+  const [form, setForm] = useState({
+    name: "",
+    phone: "",
+    regency: "Banda Aceh",
+    district: "",
+    houseNo: "",
+    detail: "",
+  });
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (u) setForm({ name: u.name, phone: u.phone, regency: u.regency, district: u.district, detail: u.detail })
-  }, [u])
+    if (!u) return;
+    const match = u.detail?.match(/^(No\.\s*[^,]+|Blok\s*[^,]+),\s*(.*)$/i);
+    setForm({
+      name: u.name,
+      phone: u.phone,
+      regency: u.regency || "Banda Aceh",
+      district: u.district,
+      houseNo: match ? match[1] : "",
+      detail: match ? match[2] : (u.detail ?? ""),
+    });
+  }, [u]);
 
-  const dirty = !!u && (form.name !== u.name || form.phone !== u.phone || form.regency !== u.regency || form.district !== u.district || form.detail !== u.detail)
-  const chain = coldChainFor(form.regency)
+  const combinedDetail = [form.houseNo.trim(), form.detail.trim()]
+    .filter(Boolean)
+    .join(", ");
+
+  const dirty =
+    !!u &&
+    (form.name !== u.name ||
+      form.phone !== u.phone ||
+      form.regency !== u.regency ||
+      form.district !== u.district ||
+      combinedDetail !== u.detail);
+
+  const role = getUserRoleBadge(u);
 
   const save = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!form.name.trim()) return setError('Nama lengkap wajib diisi.')
-    if (form.phone.replace(/\D/g, '').length < 9) return setError('Nomor HP / WhatsApp belum lengkap.')
-    if (!form.district.trim() || form.detail.trim().length < 8) return setError('Lengkapi kecamatan dan alamat lengkap.')
-    setError(null)
-    updateProfile({ name: form.name.trim(), phone: form.phone.trim(), regency: form.regency, district: form.district.trim(), detail: form.detail.trim() })
-  }
+    e.preventDefault();
+    if (!form.name.trim()) return setError("Nama lengkap wajib diisi.");
+    if (form.phone.replace(/\D/g, "").length < 9)
+      return setError("Nomor HP / WhatsApp belum lengkap.");
+    if (!form.district.trim() || combinedDetail.length < 5)
+      return setError(
+        "Lengkapi kecamatan, nomor rumah, dan alamat jalan/gampong.",
+      );
+    setError(null);
+    updateProfile({
+      name: form.name.trim(),
+      phone: form.phone.trim(),
+      regency: form.regency,
+      district: form.district.trim(),
+      detail: combinedDetail,
+    });
+  };
 
   return (
     <Shell view="profile" onNavigate={onNavigate} className="bg-mist">
       {!u ? (
-        <SignInPrompt icon={<UserRound className="h-7 w-7" />} title="Profil & Alamat" body="Masuk untuk mengatur alamat pengiriman utama Anda di seluruh Aceh." />
+        <SignInPrompt
+          icon={<UserRound className="h-7 w-7" />}
+          title="Profil & Domisili Pelabuhan"
+          body="Masuk untuk mengatur identitas akun dan wilayah pesisir / pelabuhan domisili Anda."
+        />
       ) : (
         <main className="mx-auto grid max-w-5xl gap-6 px-4 pb-16 pt-8 sm:px-6 lg:grid-cols-[1fr_20rem]">
-          <form onSubmit={save} className="min-w-0 rounded-xl bg-white p-5 sm:p-7" noValidate>
+          <form
+            onSubmit={save}
+            className="min-w-0 rounded-xl bg-white p-5 sm:p-7"
+            noValidate
+          >
             <div className="flex items-center gap-4">
-              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-ocean text-lg font-bold text-white">{initials(form.name || u.name)}</span>
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-ocean text-lg font-bold text-white">
+                {initials(form.name || u.name)}
+              </span>
               <div className="min-w-0">
-                <h1 className="truncate text-2xl font-extrabold tracking-tight text-ocean">Profil & Alamat Saya</h1>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="truncate text-2xl font-extrabold tracking-tight text-ocean">
+                    Profil &amp; Domisili Saya
+                  </h1>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                      role.kind === "ceo"
+                        ? "bg-amber-100 text-amber-900"
+                        : role.kind === "admin"
+                          ? "bg-teal-soft text-ocean-deep"
+                          : "bg-mist text-muted"
+                    }`}
+                  >
+                    {role.kind === "ceo" && <Crown className="h-3 w-3" />}
+                    {role.kind === "admin" && (
+                      <ShieldCheck className="h-3 w-3" />
+                    )}
+                    {role.label}
+                  </span>
+                </div>
                 <p className="truncate text-sm text-muted">{u.email}</p>
               </div>
             </div>
 
             <h2 className="mt-8 text-sm font-bold text-ink">Data diri</h2>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <TextField label="Nama lengkap" value={form.name} onChange={(v) => setForm((f) => ({ ...f, name: v }))} autoComplete="name" />
-              <TextField label="Nomor HP / WhatsApp" type="tel" value={form.phone} onChange={(v) => setForm((f) => ({ ...f, phone: v }))} autoComplete="tel" />
+              <TextField
+                label="Nama lengkap"
+                value={form.name}
+                onChange={(v) => setForm((f) => ({ ...f, name: v }))}
+                autoComplete="name"
+              />
+              <TextField
+                label="Nomor HP / WhatsApp"
+                type="tel"
+                value={form.phone}
+                onChange={(v) => setForm((f) => ({ ...f, phone: v }))}
+                autoComplete="tel"
+              />
             </div>
 
-            <h2 className="mt-8 text-sm font-bold text-ink">Alamat pengiriman utama</h2>
-            <p className="text-xs text-muted">Dipakai otomatis saat checkout. Anda tetap bisa mengirim ke alamat lain per pesanan.</p>
-            <div className="mt-3">
-              <AddressFields value={form} onChange={(a) => setForm((f) => ({ ...f, ...a }))} />
+            <h2 className="mt-8 text-sm font-bold text-ink">
+              Alamat &amp; Wilayah Pesisir Domisili
+            </h2>
+            <p className="text-xs text-muted">
+              Digunakan untuk menyesuaikan informasi cuaca maritim dan
+              peringatan dini Lhok terdekat.
+            </p>
+
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <label className="block">
+                <span className="text-xs font-semibold text-ink">
+                  Kabupaten/Kota
+                </span>
+                <select
+                  value={form.regency}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, regency: e.target.value }))
+                  }
+                  className="mt-1 w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-sm text-ink focus:border-ocean focus:outline-none"
+                >
+                  {REGENCIES.map((r) => (
+                    <option key={r.name} value={r.name}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <TextField
+                label="Kecamatan"
+                value={form.district}
+                onChange={(v) => setForm((f) => ({ ...f, district: v }))}
+                placeholder="Contoh: Syiah Kuala"
+              />
+            </div>
+
+            <div className="mt-3 grid gap-3 sm:grid-cols-[10rem_1fr]">
+              <TextField
+                label="Nomor Rumah"
+                value={form.houseNo}
+                onChange={(v) => setForm((f) => ({ ...f, houseNo: v }))}
+                placeholder="No. 12 / Blok B"
+              />
+              <TextField
+                label="Jalan / Gampong / Patokan"
+                value={form.detail}
+                onChange={(v) => setForm((f) => ({ ...f, detail: v }))}
+                placeholder="Nama jalan, gampong, atau dekat dermaga TPI"
+              />
             </div>
 
             {error && (
@@ -79,10 +213,14 @@ export default function ProfilAlamat(props: Props) {
             )}
 
             <div className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-line pt-5">
-              {dirty && <span className="text-xs text-muted">Ada perubahan yang belum disimpan</span>}
+              {dirty && (
+                <span className="text-xs text-muted">
+                  Ada perubahan yang belum disimpan
+                </span>
+              )}
               <button
                 disabled={!dirty}
-                className="rounded-lg bg-coral px-6 py-2.5 text-sm font-bold text-white transition-colors duration-150 hover:bg-coral-dark disabled:cursor-not-allowed disabled:bg-line disabled:text-muted"
+                className="rounded-lg bg-ocean-deep px-6 py-2.5 text-sm font-bold text-white transition-colors duration-150 hover:bg-ocean disabled:cursor-not-allowed disabled:bg-line disabled:text-muted"
               >
                 Simpan Perubahan
               </button>
@@ -92,30 +230,48 @@ export default function ProfilAlamat(props: Props) {
           <aside className="space-y-4">
             <div className="rounded-xl bg-white p-5">
               <p className="flex items-center gap-2 text-sm font-bold text-ink">
-                <MapPin className="h-4 w-4 text-coral" /> Pratinjau label kiriman
+                <Compass className="h-4 w-4 text-ocean" /> Status Akses Akun
+              </p>
+              <p className="mt-2 text-lg font-extrabold text-ocean-deep">
+                {role.label}
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-muted">
+                {role.kind === "ceo"
+                  ? "Akses penuh Pendiri/CEO untuk pengelolaan sistem, panel otoritas Panglima Laot, dan siaran darurat."
+                  : role.kind === "admin"
+                    ? "Akses Otoritas Panglima Laot untuk penetapan Hari Pantang Melaut dan status zona perairan."
+                    : "Akses pantauan cuaca maritim real-time, peringatan gelombang tinggi, dan maklumat Hukom Adat Laot."}
+              </p>
+              {(role.kind === "ceo" || role.kind === "admin") && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate?.("admin")}
+                  className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-ocean-deep px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-ocean"
+                >
+                  <Anchor className="h-3.5 w-3.5" /> Buka Panel Otoritas Adat
+                </button>
+              )}
+            </div>
+
+            <div className="rounded-xl bg-white p-5">
+              <p className="flex items-center gap-2 text-sm font-bold text-ink">
+                <MapPin className="h-4 w-4 text-coral" /> Domisili Terdaftar
               </p>
               <div className="mt-3 rounded-lg border border-dashed border-line p-3 text-sm">
                 <p className="font-semibold text-ink">
-                  {form.name || '—'} · {form.phone || '—'}
+                  {form.name || "—"} · {form.phone || "—"}
                 </p>
-                <p className="mt-1 text-muted">{form.detail || 'Alamat lengkap belum diisi'}</p>
+                <p className="mt-1 text-muted">
+                  {combinedDetail || "Alamat lengkap belum diisi"}
+                </p>
                 <p className="text-muted">
-                  Kec. {form.district || '—'}, {form.regency}, Aceh
+                  Kec. {form.district || "—"}, {form.regency}, Aceh
                 </p>
               </div>
-            </div>
-            <div className="rounded-xl bg-white p-5">
-              <p className="flex items-center gap-2 text-sm font-bold text-ink">
-                <Snowflake className="h-4 w-4 text-frost" /> Estimasi rantai dingin
-              </p>
-              <p className="mt-2 text-2xl font-extrabold tabular-nums text-ocean">{rupiah(chain.fee)}</p>
-              <p className="text-xs text-muted">per toko, ke {form.regency}</p>
-              <p className="mt-3 text-sm text-ink">{chain.method}</p>
-              <p className="text-xs text-muted">{chain.eta}</p>
             </div>
           </aside>
         </main>
       )}
     </Shell>
-  )
+  );
 }
