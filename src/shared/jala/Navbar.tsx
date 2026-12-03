@@ -13,6 +13,7 @@ import {
 import {
   enableMarineAlerts,
   getUserRoleBadge,
+  isCeo,
   isAdmin,
   openAuth,
   set,
@@ -304,6 +305,15 @@ function ProfileMenu({ view, onNavigate }: Props) {
               label="Profil Nelayan & Lhok"
               onClick={() => go("profile")}
             />
+            {isCeo(user) && (
+              <MenuItem
+                active={view === "ceo"}
+                icon={<Crown className="h-4 w-4 text-amber-600" />}
+                label="Ruang Founder / CEO"
+                onClick={() => go("ceo")}
+              />
+            )}
+
             {isAdmin(user) && (
               <MenuItem
                 active={view === "admin"}

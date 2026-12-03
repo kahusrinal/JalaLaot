@@ -32,7 +32,7 @@ export function getUserRoleBadge(u: User | null): {
   return { label: "Nelayan / Pengguna", kind: "member" };
 }
 
-export type View = "buyer" | "seller" | "orders" | "profile" | "admin";
+export type View = "buyer" | "seller" | "orders" | "profile" | "admin" | "ceo";
 
 export type User = {
   name: string;
@@ -42,6 +42,7 @@ export type User = {
   district: string;
   detail: string;
   hasStore: boolean;
+  role?: string;
 };
 
 export type CartLine = { productId: string; qty: number };
@@ -217,6 +218,7 @@ function normalizeUser(u: Partial<User> | null): User | null {
     district: u.district ?? "",
     detail: u.detail ?? "",
     hasStore: !!u.hasStore,
+    role: u.role,
   };
 }
 
@@ -625,7 +627,10 @@ export function useJala(): JalaState {
 }
 
 export function isAdmin(u: User | null) {
-  return !!u && ADMIN_EMAILS.includes(u.email.trim().toLowerCase());
+  if (!u) return false;
+  const emailMatch = ADMIN_EMAILS.includes(u.email.trim().toLowerCase());
+  const roleMatch = !!u.role && u.role.toLowerCase().includes("admin");
+  return emailMatch || roleMatch || isCeo(u);
 }
 
 const applied: { adatDay?: boolean; signedIn?: boolean; admin?: boolean } = {};
@@ -973,6 +978,7 @@ export async function login(
         district: data.district,
         detail: data.detail,
         hasStore: data.has_store,
+        role: data.role,
       })!;
       const accounts = load<Record<string, Account>>(KEY_ACCOUNTS, {});
       accounts[key] = { user, pass: data.pass_hash };
@@ -1372,4 +1378,118 @@ export function removeProduct(id: string) {
     products: s.products.filter((p) => p.id !== id),
     cart: s.cart.filter((l) => l.productId !== id),
   }));
+}
+
+export type AdminUserRow = {
+  email: string;
+  name: string;
+  phone: string;
+  regency: string;
+  role: string;
+  admin_pin: string | null;
+};
+
+/** [FOUNDER / CEO ONLY] Ambil daftar seluruh pengguna dari Supabase */
+export async function fetchAllUsersForCeo(): Promise<AdminUserRow[]> {
+  if (!isCeo(state.user)) return [];
+  try {
+    const { data, error } = await supabase
+      .from("jalalaot_users")
+      .select("email, name, phone, regency, role, admin_pin")
+      .order("name", { ascending: true });
+
+    if (error || !data) return [];
+    return data as AdminUserRow[];
+  } catch {
+    return [];
+  }
+}
+
+/** [FOUNDER / CEO ONLY] Angkat atau turunkan role user di Supabase */
+export async function ceoSetUserRole(
+  targetEmail: string,
+  newRole: "Admin Panglima Laot" | "member",
+): Promise<boolean> {
+  if (!isCeo(state.user)) return false;
+  const cleanTarget = targetEmail.trim().toLowerCase();
+  if (CEO_EMAILS.includes(cleanTarget)) {
+    toast("Akun Founder / CEO tidak dapat diturunkan perannya.");
+    return false;
+  }
+
+  try {
+    const { error } = await supabase
+      .from("jalalaot_users")
+      .update({ role: newRole })
+      .eq("email", cleanTarget);
+
+    if (error) {
+      toast(`Gagal memperbarui peran: ${error.message}`);
+      return false;
+    }
+    toast(`Peran ${cleanTarget} diubah menjadi ${newRole}.`);
+    return true;
+  } catch {
+    toast("Gagal terhubung ke server.");
+    return false;
+  }
+}
+
+/** [FOUNDER / CEO ONLY] Reset PIN admin lain ke default 1144 */
+export async function ceoResetUserPin(targetEmail: string): Promise<boolean> {
+  if (!isCeo(state.user)) return false;
+  const cleanTarget = targetEmail.trim().toLowerCase();
+  if (CEO_EMAILS.includes(cleanTarget)) {
+    toast("Gunakan form PIN Founder untuk mengubah PIN Anda.");
+    return false;
+  }
+
+  try {
+    const { error } = await supabase
+      .from("jalalaot_users")
+      .update({ admin_pin: "1144" })
+      .eq("email", cleanTarget);
+
+    if (error) {
+      toast(`Gagal reset PIN: ${error.message}`);
+      return false;
+    }
+    toast(`PIN ${cleanTarget} berhasil direset ke 1144.`);
+    return true;
+  } catch {
+    toast("Gagal terhubung ke server.");
+    return false;
+  }
+}
+
+/** [FOUNDER / CEO ONLY] Sapu Bersih: Normalkan semua zona ke Aman & Hapus Siaran Darurat */
+export async function ceoResetAllZonesAndBroadcast() {
+  if (!isCeo(state.user)) return;
+  const allSafe: Record<string, ZoneStatus> = {};
+  ZONES.forEach((z) => {
+    allSafe[z.id] = "aman";
+  });
+
+  set({
+    adatDay: false,
+    zoneStatus: allSafe,
+    broadcastMsg: null,
+    broadcastAt: null,
+  });
+
+  try {
+    await supabase.from("jalalaot_settings").upsert({
+      id: "global",
+      adat_day: false,
+      zone_status: allSafe,
+      broadcast_msg: null,
+      broadcast_at: null,
+      updated_at: new Date().toISOString(),
+    });
+    toast(
+      "EKSEKUTIF FOUNDER: Seluruh zona dinormalkan ke AMAN & siaran darurat dicabut.",
+    );
+  } catch {
+    toast("Gagal menyinkronkan reset global ke server.");
+  }
 }

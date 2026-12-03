@@ -5,23 +5,9 @@ import PesananSaya from "../pesanan-saya";
 import ProfilAlamat from "../profile-alamat";
 import SellerCenter from "../pusat-penjual";
 import PanelAdminAdat from "../panel-admin";
+import PanelCeoFounder from "../panel-ceo";
 import type { View } from "../shared/jala/store";
 
-const MARKETPLACE = "4P8onrt99bWKBDQEGKzorS";
-const ORDERS = "xoXWeG8hJQv9NnvAmusjpx";
-const PROFILE = "iMyZEjZT9eNFcbNu3JfEFw";
-const SELLER_CENTER = "7L483XaUtZDwQV2Rs6Ct2y";
-const ADMIN = "ecMrc2FGCZdxhpoGnHLyam";
-
-const FRAME_OF: Record<View, string> = {
-  buyer: MARKETPLACE,
-  orders: ORDERS,
-  profile: PROFILE,
-  seller: SELLER_CENTER,
-  admin: ADMIN,
-};
-
-/** The size every frame draws at, unless one exports its own. */
 export const viewport = "web";
 
 export const args = {
@@ -35,26 +21,28 @@ export const argTypes = {
 };
 
 export const folders = [
-  { id: "belanja", name: "Belanja", frames: [MARKETPLACE, ORDERS, PROFILE] },
-  { id: "kelola", name: "Kelola", frames: [SELLER_CENTER, ADMIN] },
+  { id: "utama", name: "Utama", frames: ["buyer", "profile"] },
+  { id: "otoritas", name: "Otoritas", frames: ["admin", "ceo"] },
 ];
 
-type Props = Partial<typeof args> & { start?: string };
+type Props = Partial<typeof args> & { start?: View };
 
 export default function JalaLaot(props: Props) {
   const { adatDay, signedIn, start } = { ...args, ...props };
-  const [step, setStep] = useState(() => start ?? MARKETPLACE);
-  const onNavigate = (view: View) => setStep(FRAME_OF[view] ?? MARKETPLACE);
+  const [step, setStep] = useState<View>(() => start ?? "buyer");
+  const onNavigate = (view: View) => setStep(view);
 
   useEffect(() => {
     if (typeof window !== "undefined") window.scrollTo({ top: 0 });
   }, [step]);
 
   const shared = { adatDay, signedIn, onNavigate };
-  if (step === ORDERS) return <PesananSaya {...shared} />;
-  if (step === PROFILE) return <ProfilAlamat {...shared} />;
-  if (step === SELLER_CENTER) return <SellerCenter {...shared} />;
-  if (step === ADMIN)
+  if (step === "orders") return <PesananSaya {...shared} />;
+  if (step === "profile") return <ProfilAlamat {...shared} />;
+  if (step === "seller") return <SellerCenter {...shared} />;
+  if (step === "admin")
     return <PanelAdminAdat adatDay={adatDay} onNavigate={onNavigate} />;
+  if (step === "ceo")
+    return <PanelCeoFounder adatDay={adatDay} onNavigate={onNavigate} />;
   return <Marketplace {...shared} />;
 }
