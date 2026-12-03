@@ -458,7 +458,7 @@ function interpretWeather(code: number): string {
   if (code === 0) return "Cerah";
   if (code <= 3) return "Cerah berawan";
   if (code <= 48) return "Berkabut";
-  if (code <= 55) return "Gerimis tipis";
+  if (code <= 55) return "Gerimis";
   if (code <= 67) return "Hujan ringan";
   if (code <= 82) return "Hujan deras";
   return "Badai petir";
