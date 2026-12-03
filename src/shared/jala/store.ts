@@ -264,9 +264,7 @@ export function playMarineAlarm(urgent = false) {
     // Getaran kuat untuk ponsel (Android)
     if (typeof navigator !== "undefined" && "vibrate" in navigator) {
       navigator.vibrate(
-        urgent
-          ? [800, 200, 800, 200, 800, 200, 1000]
-          : [400, 150, 400],
+        urgent ? [800, 200, 800, 200, 800, 200, 1000] : [400, 150, 400],
       );
     }
 
@@ -308,7 +306,8 @@ async function showSystemBarNotification(title: string, body: string) {
   const options: NotificationOptions & Record<string, unknown> = {
     body,
     icon: "https://raw.githubusercontent.com/rizqyfadlu/JalaLaot/main/Logo-JalaLaot.png",
-    badge: "https://raw.githubusercontent.com/rizqyfadlu/JalaLaot/main/Logo-JalaLaot.png",
+    badge:
+      "https://raw.githubusercontent.com/rizqyfadlu/JalaLaot/main/Logo-JalaLaot.png",
     vibrate: [800, 200, 800, 200, 1000],
     tag: "jalalaot-peringatan-cuaca",
     renotify: true,
@@ -363,10 +362,15 @@ export async function enableMarineAlerts(): Promise<boolean> {
       : "Seluruh zona perairan Aceh saat ini terpantau aman melaut.";
 
   if (perm === "granted") {
-    await showSystemBarNotification("JalaLaot — Peringatan Dini Cuaca Laut", summaryText);
+    await showSystemBarNotification(
+      "JalaLaot — Peringatan Dini Cuaca Laut",
+      summaryText,
+    );
     toast("Notifikasi bar HP, sirine & getaran aktif!");
   } else {
-    toast("Izin notifikasi browser diblokir. Aktifkan di setelan ikon gembok URL.");
+    toast(
+      "Izin notifikasi browser diblokir. Aktifkan di setelan ikon gembok URL.",
+    );
   }
   return true;
 }
@@ -510,24 +514,28 @@ if (typeof window !== "undefined") {
   };
   window.addEventListener("pointerdown", unlockAudio, { once: true });
 
-  syncLiveMarineWeather().then(async (liveStatuses) => {
-    if (Object.keys(liveStatuses).length > 0) {
-      set((s) => ({ zoneStatus: { ...liveStatuses, ...s.zoneStatus } }));
-    }
-    await syncAdatSettingsFromSupabase();
+  // 1. Tarik ketetapan Admin dari Supabase dulu, lalu gabungkan dengan satelit Open-Meteo
+  Promise.all([syncAdatSettingsFromSupabase(), syncLiveMarineWeather()]).then(
+    ([, liveStatuses]) => {
+      if (Object.keys(liveStatuses).length > 0) {
+        set((s) => ({
+          // Status yang ditetapkan Admin di Supabase tetap menang di atas data satelit
+          zoneStatus: { ...liveStatuses, ...s.zoneStatus },
+        }));
+      }
 
-    // Cek cuaca buruk otomatis setelah data satelit & adat dimuat
-    const badZones = ZONES.filter((z) => {
-      const st = state.zoneStatus[z.id] ?? z.status;
-      return st === "bahaya" || st === "waspada";
-    });
-    if (state.alertsEnabled && badZones.length > 0) {
-      triggerPushWarning(
-        "Peringatan Cuaca Buruk Perairan Aceh",
-        `${badZones.length} zona perairan berstatus Waspada/Bahaya (${badZones.map((z) => z.name).join(", ")}).`,
-      );
-    }
-  });
+      const badZones = ZONES.filter((z) => {
+        const st = state.zoneStatus[z.id] ?? z.status;
+        return st === "bahaya" || st === "waspada";
+      });
+      if (state.alertsEnabled && badZones.length > 0) {
+        triggerPushWarning(
+          "Peringatan Cuaca Buruk Perairan Aceh",
+          `${badZones.length} zona berstatus Waspada/Bahaya (${badZones.map((z) => z.name).join(", ")}).`,
+        );
+      }
+    },
+  );
 
   syncMarketplaceFromSupabase();
 
@@ -608,7 +616,7 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined;
 export function toast(msg: string) {
   set({ toast: msg });
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => set({ toast: null }), 3200);
+  toastTimer = setTimeout(() => set({ toast: null }), 8000);
 }
 
 /** Simpan perubahan Hari Pantang Melaut ke Supabase agar langsung berubah di HP seluruh nelayan */
